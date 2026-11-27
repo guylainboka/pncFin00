@@ -743,6 +743,8 @@ export function createSupabaseRouter(hooks: SupabaseRouterHooks) {
       contactName,
       contactPhone,
       isSos,
+      silentAlert,
+      notifyContacts,
     } = req.body ?? {};
 
     if (typeof category !== 'string' || typeof description !== 'string' || !description.trim()) {
@@ -759,13 +761,26 @@ export function createSupabaseRouter(hooks: SupabaseRouterHooks) {
     const citizenProfile = caller ? await ensureCitizenProfile(caller.client, caller.user) : null;
     const isAnon = Boolean(anonymous);
     const sosFlag = Boolean(isSos);
+    const isSilent = Boolean(silentAlert);
     const cleanAttachments = hooks.sanitizeAttachments(attachments);
-    if (!sosFlag && cleanAttachments.length === 0) {
+    if (!sosFlag && !isSilent && cleanAttachments.length === 0) {
       res.status(400).json({
         error: 'Veuillez joindre au moins une preuve (photo, vidéo ou audio).',
       });
       return;
     }
+    const cleanNotifiedContacts = Array.from(
+      new Set(
+        [
+          ...(Array.isArray(notifyContacts) ? notifyContacts : []),
+          typeof caller?.user.userMetadata?.emergency_contact === 'string'
+            ? caller.user.userMetadata.emergency_contact
+            : '',
+        ]
+          .map((c) => (typeof c === 'string' ? c.trim().slice(0, 40) : ''))
+          .filter(Boolean)
+      )
+    );
 
     const now = new Date();
     const createdAt = now.toISOString();
@@ -833,15 +848,31 @@ export function createSupabaseRouter(hooks: SupabaseRouterHooks) {
       return;
     }
 
-    const created = supabaseRowToReport(data as Record<string, unknown>);
+    const baseCreated = supabaseRowToReport(data as Record<string, unknown>);
+    const created = {
+      ...baseCreated,
+      ...(isSilent ? { silentAlert: true, notifiedContacts: cleanNotifiedContacts } : {}),
+    };
 
     if (caller) {
+      const notifTitle = isSilent
+        ? 'Alerte silencieuse envoyée'
+        : sosFlag
+        ? 'Alerte SOS transmise'
+        : 'Signalement transmis';
+      const notifBody = isSilent
+        ? `Alerte discrète ${created.reference} envoyée à la PNC${
+            cleanNotifiedContacts.length > 0
+              ? ` et à vos proches (${cleanNotifiedContacts.join(', ')})`
+              : ''
+          }.`
+        : `Votre dossier ${created.reference} a été envoyé à la police.`;
       await createSupabaseNotification(
         caller.client,
         hooks,
         caller.user.uid,
-        sosFlag ? 'Alerte SOS transmise' : 'Signalement transmis',
-        `Votre dossier ${created.reference} a été transmis au Centre de Commandement PNC (statut : Nouvelle).`,
+        notifTitle,
+        notifBody,
         'live-tracking'
       );
     }

@@ -1,6 +1,6 @@
 {
   "name": "PNC Alerte",
   "description": "Application citoyenne de signalement, d'alertes officielles et d'urgence de la Police Nationale Congolaise.",
-  "requestFramePermissions": ["geolocation"],
+  "requestFramePermissions": ["geolocation", "camera", "microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

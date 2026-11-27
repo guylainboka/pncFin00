@@ -1690,6 +1690,8 @@ async function startServer() {
       contactName,
       contactPhone,
       isSos,
+      silentAlert,
+      notifyContacts,
     } = req.body ?? {};
 
     if (typeof category !== 'string' || typeof description !== 'string' || !description.trim()) {
@@ -1699,13 +1701,24 @@ async function startServer() {
 
     const isAnon = Boolean(anonymous);
     const sosFlag = Boolean(isSos);
+    const isSilent = Boolean(silentAlert);
     const cleanAttachments = sanitizeAttachments(attachments);
-    if (!sosFlag && cleanAttachments.length === 0) {
+    if (!sosFlag && !isSilent && cleanAttachments.length === 0) {
       res.status(400).json({
         error: 'Veuillez joindre au moins une preuve (photo, vidéo ou audio).',
       });
       return;
     }
+    const cleanNotifiedContacts = Array.from(
+      new Set(
+        [
+          ...(Array.isArray(notifyContacts) ? notifyContacts : []),
+          caller?.emergencyContact || '',
+        ]
+          .map((c) => (typeof c === 'string' ? c.trim().slice(0, 40) : ''))
+          .filter(Boolean)
+      )
+    );
 
     const now = new Date();
     const createdAt = now.toISOString();
@@ -1758,17 +1771,28 @@ async function startServer() {
         sosFlag ? 1 : 0
       );
 
-    const created = rowToReport(
+    const baseCreated = rowToReport(
       sqlite.prepare('SELECT * FROM reports WHERE id = ?').get(id) as Record<string, unknown>
     );
+    const created = {
+      ...baseCreated,
+      ...(isSilent ? { silentAlert: true, notifiedContacts: cleanNotifiedContacts } : {}),
+    };
 
     if (caller) {
-      createCitizenNotification(
-        caller.id,
-        sosFlag ? 'Alerte SOS transmise' : 'Signalement transmis',
-        `Votre dossier ${created.reference} a été transmis au Centre de Commandement PNC (statut : Nouvelle).`,
-        'live-tracking'
-      );
+      const notifTitle = isSilent
+        ? 'Alerte silencieuse envoyée'
+        : sosFlag
+        ? 'Alerte SOS transmise'
+        : 'Signalement transmis';
+      const notifBody = isSilent
+        ? `Alerte discrète ${created.reference} envoyée à la PNC${
+            cleanNotifiedContacts.length > 0
+              ? ` et à vos proches (${cleanNotifiedContacts.join(', ')})`
+              : ''
+          }.`
+        : `Votre dossier ${created.reference} a été envoyé à la police.`;
+      createCitizenNotification(caller.id, notifTitle, notifBody, 'live-tracking');
     }
 
     broadcastToCommandAndUser(caller?.id, 'report:created', created);

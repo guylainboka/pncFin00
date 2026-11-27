@@ -30,6 +30,7 @@ import {
   PreventionCenterScreen,
   SosAlertScreen,
 } from './components/UtilityScreens';
+import { SilentAlertScreen } from './components/SilentAlertScreen';
 import { EMPTY_USER } from './data/mockData';
 import { getSupabaseClientSync, initSupabaseClient } from './lib/supabase';
 import { pncApi } from './services/api';
@@ -38,6 +39,7 @@ import {
   ChatMessage,
   Complaint,
   IncidentReport,
+  MediaAttachment,
   OfficialAlert,
   PoliceStation,
   PublicMapIncident,
@@ -471,6 +473,39 @@ export default function App() {
     setScreen('live-tracking');
   };
 
+  const handleTriggerSilentAlert = async (payload: {
+    latitude?: number;
+    longitude?: number;
+    address?: string;
+    attachments: MediaAttachment[];
+    notifyContacts: string[];
+  }): Promise<IncidentReport> => {
+    const created = await pncApi.createReport(
+      {
+        category: 'Alerte silencieuse',
+        description: `Alerte silencieuse ("Je suis en danger") envoyée discrètement à la PNC${
+          payload.notifyContacts.length > 0
+            ? ` et aux proches (${payload.notifyContacts.join(', ')})`
+            : ''
+        }.`,
+        location: payload.address || user.commune || 'Position GPS',
+        latitude: payload.latitude,
+        longitude: payload.longitude,
+        anonymous: false,
+        contactName: user.fullName || undefined,
+        contactPhone: user.phone ? `+243 ${user.phone}` : undefined,
+        attachments: payload.attachments,
+        isSos: true,
+        silentAlert: true,
+        notifyContacts: payload.notifyContacts,
+      },
+      authToken
+    );
+    setReports((prev) => (prev.some((r) => r.id === created.id) ? prev : [created, ...prev]));
+    setSelectedReportId(created.id);
+    return created;
+  };
+
   const handleSubmitComplaint = async (
     data: Omit<Complaint, 'id' | 'reference' | 'date' | 'status' | 'assignedStation'>
   ) => {
@@ -568,6 +603,20 @@ export default function App() {
         user={user}
         onCancel={() => navigate(authToken ? 'dashboard' : 'login')}
         onTriggerEmergencyReport={handleTriggerSosReport}
+      />
+    );
+  }
+
+  if (screen === 'silent-alert') {
+    return (
+      <SilentAlertScreen
+        user={user}
+        reports={reports}
+        onRefreshStatus={() => {
+          if (authToken) refreshCitizenMe(authToken);
+        }}
+        onCancel={() => navigate(authToken ? 'dashboard' : 'login')}
+        onTriggerSilentAlert={handleTriggerSilentAlert}
       />
     );
   }

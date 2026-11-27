@@ -20,6 +20,7 @@ export type ScreenId =
   | 'live-tracking'
   | 'doc-verification'
   | 'sos-alert'
+  | 'silent-alert'
   | 'prevention-center'
   | 'emergency-directory'
   | 'dispatch-chat'
@@ -84,6 +85,8 @@ export interface IncidentReport {
   validatedBy?: string;
   validationNotes?: string;
   isSos?: boolean;
+  silentAlert?: boolean;
+  notifiedContacts?: string[];
 }
 
 export interface PublicMapIncident {

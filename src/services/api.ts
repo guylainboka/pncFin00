@@ -137,6 +137,8 @@ export const pncApi = {
       contactName?: string;
       contactPhone?: string;
       isSos?: boolean;
+      silentAlert?: boolean;
+      notifyContacts?: string[];
     },
     token?: string | null
   ) =>

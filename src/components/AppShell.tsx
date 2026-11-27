@@ -95,15 +95,25 @@ export const AppShell: React.FC<AppShellProps> = ({
             </div>
           </button>
 
-          {/* SOS Shortcut */}
-          <button
-            type="button"
-            onClick={() => onNavigate('sos-alert')}
-            className="w-full min-h-[44px] px-4 py-2.5 rounded-md bg-sos-red text-on-sos-red font-headline font-semibold text-sm flex items-center justify-center gap-2 hover:bg-red-700 active:scale-[0.98] transition-all shadow-sm"
-          >
-            <MaterialIcon name="emergency_share" filled className="text-[20px]" />
-            <span>SOS Urgence</span>
-          </button>
+          {/* SOS & Silent Danger Shortcuts */}
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={() => onNavigate('sos-alert')}
+              className="w-full min-h-[44px] px-4 py-2.5 rounded-md bg-sos-red text-on-sos-red font-headline font-semibold text-sm flex items-center justify-center gap-2 hover:bg-red-700 active:scale-[0.98] transition-all shadow-sm"
+            >
+              <MaterialIcon name="emergency_share" filled className="text-[20px]" />
+              <span>SOS Urgence</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('silent-alert')}
+              className="w-full min-h-[42px] px-3 py-2 rounded-md bg-brand-navy text-white font-headline font-semibold text-xs flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.98] transition-all border border-rose-400/40"
+            >
+              <span aria-hidden="true">🚨</span>
+              <span>Je suis en danger</span>
+            </button>
+          </div>
 
           {/* Primary Navigation */}
           <nav className="flex flex-col gap-1" aria-label="Menu principal">
@@ -195,11 +205,11 @@ export const AppShell: React.FC<AppShellProps> = ({
         </div>
       </div>
 
-      {/* Mobile Fixed Bottom Navigation (matches Stitch 5-tab bar) */}
+      {/* Mobile Fixed Bottom Navigation with center 🚨 "Je suis en danger" */}
       {showBottomNav && (
         <nav
           aria-label="Navigation principale"
-          className="lg:hidden fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-lowest/95 backdrop-blur-md border-t border-light-outline-variant dark:border-dark-outline-variant px-2 py-1.5 grid grid-cols-5 items-center z-40"
+          className="lg:hidden fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] bg-light-surface-container-lowest/95 dark:bg-dark-surface-container-lowest/95 backdrop-blur-md border-t border-light-outline-variant dark:border-dark-outline-variant px-1.5 py-1.5 grid grid-cols-5 items-end z-40"
         >
           <button
             type="button"
@@ -211,7 +221,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             }`}
           >
             <MaterialIcon name="home" filled={isActiveTab('accueil')} className="text-[22px]" />
-            <span className="font-label text-[11px] font-semibold whitespace-nowrap">Accueil</span>
+            <span className="font-label text-[10px] font-semibold whitespace-nowrap">Accueil</span>
           </button>
 
           <button
@@ -224,7 +234,21 @@ export const AppShell: React.FC<AppShellProps> = ({
             }`}
           >
             <MaterialIcon name="report" filled={isActiveTab('signalement')} className="text-[22px]" />
-            <span className="font-label text-[11px] font-semibold whitespace-nowrap">Signalement</span>
+            <span className="font-label text-[10px] font-semibold whitespace-nowrap">Signaler</span>
+          </button>
+
+          <button
+            type="button"
+            aria-label="Je suis en danger"
+            onClick={() => onNavigate('silent-alert')}
+            className="-mt-4 flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-transform"
+          >
+            <span className="w-12 h-12 rounded-full bg-sos-red text-white shadow-lg border-2 border-light-surface-container-lowest dark:border-dark-surface-container-lowest flex items-center justify-center text-xl leading-none">
+              🚨
+            </span>
+            <span className="font-label text-[9.5px] font-bold text-sos-red dark:text-rose-400 leading-[1.05] text-center">
+              Je suis en danger
+            </span>
           </button>
 
           <button
@@ -237,20 +261,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             }`}
           >
             <MaterialIcon name="notifications" filled={isActiveTab('alertes')} className="text-[22px]" />
-            <span className="font-label text-[11px] font-semibold whitespace-nowrap">Mes alertes</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('prevention-center')}
-            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors ${
-              isActiveTab('conseils')
-                ? 'text-light-primary-container dark:text-dark-primary'
-                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface'
-            }`}
-          >
-            <MaterialIcon name="shield" filled={isActiveTab('conseils')} className="text-[22px]" />
-            <span className="font-label text-[11px] font-semibold whitespace-nowrap">Conseils</span>
+            <span className="font-label text-[10px] font-semibold whitespace-nowrap">Mes alertes</span>
           </button>
 
           <button
@@ -263,7 +274,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             }`}
           >
             <MaterialIcon name="person" filled={isActiveTab('profil')} className="text-[22px]" />
-            <span className="font-label text-[11px] font-semibold whitespace-nowrap">Compte</span>
+            <span className="font-label text-[10px] font-semibold whitespace-nowrap">Compte</span>
           </button>
         </nav>
       )}
