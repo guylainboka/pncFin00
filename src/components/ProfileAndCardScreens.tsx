@@ -1075,13 +1075,32 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
             <button
               type="button"
+              onClick={() => onNavigate('notification-settings')}
+              className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container"
+            >
+              <div className="flex items-center gap-3">
+                <MaterialIcon name="notifications_active" className="text-[20px] text-light-primary-container dark:text-dark-primary" />
+                <div>
+                  <span className="font-body text-sm font-medium text-light-on-surface dark:text-dark-on-surface block">
+                    Notifications et sons (SOS &amp; Push)
+                  </span>
+                  <span className="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant block">
+                    Télécharger, mettre à jour et choisir vos sons
+                  </span>
+                </div>
+              </div>
+              <MaterialIcon name="chevron_right" className="text-[20px] text-light-on-surface-variant" />
+            </button>
+
+            <button
+              type="button"
               onClick={() => onNavigate('notifications')}
               className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container"
             >
               <div className="flex items-center gap-3">
                 <MaterialIcon name="notifications" className="text-[20px] text-light-primary-container dark:text-dark-primary" />
                 <span className="font-body text-sm text-light-on-surface dark:text-dark-on-surface">
-                  Notifications
+                  Mes notifications reçues
                 </span>
               </div>
               <MaterialIcon name="chevron_right" className="text-[20px] text-light-on-surface-variant" />

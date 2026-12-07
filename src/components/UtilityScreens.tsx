@@ -1,55 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { EMERGENCY_NUMBERS, KINSHASA_COMMUNES, PREVENTION_GUIDES } from '../data/mockData';
 import { pncApi } from '../services/api';
+import {
+  getNotificationSoundPrefs,
+  playSosSound,
+  unlockAudio,
+} from '../services/notificationAudio';
 import { AppNotification, ChatMessage, ScreenId, UserProfile } from '../types';
 import { MaterialIcon } from './MaterialIcon';
-
-let sharedAudioCtx: AudioContext | null = null;
-
-function ensureAudioContext(): AudioContext | null {
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return null;
-    if (!sharedAudioCtx) {
-      sharedAudioCtx = new AudioCtx();
-    }
-    if (sharedAudioCtx.state === 'suspended') {
-      void sharedAudioCtx.resume();
-    }
-    return sharedAudioCtx;
-  } catch {
-    return null;
-  }
-}
-
-function playSosAlertSound() {
-  const ctx = ensureAudioContext();
-  if (!ctx) return;
-
-  try {
-    const now = ctx.currentTime;
-    const freqs = [880, 660, 880, 660, 960];
-    freqs.forEach((freq, i) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, now + i * 0.22);
-
-      gain.gain.setValueAtTime(0.001, now + i * 0.22);
-      gain.gain.exponentialRampToValueAtTime(0.32, now + i * 0.22 + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.22 + 0.2);
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now + i * 0.22);
-      osc.stop(now + i * 0.22 + 0.21);
-    });
-  } catch {
-    // Ignore audio errors if blocked by device policy
-  }
-}
 
 /* -------------------------------------------------------------------------- */
 /* SOS Emergency Screen                                                        */
@@ -69,7 +27,7 @@ export const SosAlertScreen: React.FC<SosAlertScreenProps> = ({
   const [sending, setSending] = useState(false);
   const [dispatched, setDispatched] = useState(false);
   const [error, setError] = useState('');
-  const [silentMode, setSilentMode] = useState(false);
+  const [silentMode, setSilentMode] = useState(() => !getNotificationSoundPrefs().sosSoundEnabled);
   const [gpsCoords, setGpsCoords] = useState<{ latitude: number; longitude: number; address?: string } | undefined>(
     undefined
   );
@@ -77,6 +35,7 @@ export const SosAlertScreen: React.FC<SosAlertScreenProps> = ({
   silentRef.current = silentMode;
 
   useEffect(() => {
+    unlockAudio();
     if ('geolocation' in navigator) {
       navigator.geolocation.getCurrentPosition(
         async (pos) => {
@@ -98,15 +57,15 @@ export const SosAlertScreen: React.FC<SosAlertScreenProps> = ({
 
   const submitSos = async () => {
     if (sending || dispatched) return;
-    ensureAudioContext();
+    unlockAudio();
     setSending(true);
     setError('');
+    if (!silentRef.current) {
+      playSosSound(true);
+    }
     try {
       await onTriggerEmergencyReport(gpsCoords);
       setDispatched(true);
-      if (!silentRef.current) {
-        playSosAlertSound();
-      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Impossible d'envoyer le SOS.");
     } finally {
@@ -138,7 +97,7 @@ export const SosAlertScreen: React.FC<SosAlertScreenProps> = ({
         <button
           type="button"
           onClick={() => {
-            ensureAudioContext();
+            unlockAudio();
             setSilentMode((v) => !v);
           }}
           className="min-h-[40px] px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold flex items-center gap-1.5"
@@ -652,6 +611,7 @@ interface NotificationsScreenProps {
   notifications: AppNotification[];
   onMarkAllRead: () => void;
   onSelectNotification: (n: AppNotification) => void;
+  onOpenSoundSettings?: () => void;
   onBack: () => void;
 }
 
@@ -659,6 +619,7 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({
   notifications,
   onMarkAllRead,
   onSelectNotification,
+  onOpenSoundSettings,
   onBack,
 }) => {
   return (
@@ -675,15 +636,27 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({
           </button>
           <h1 className="font-headline text-xl font-bold">Notifications</h1>
         </div>
-        {notifications.length > 0 && (
-          <button
-            type="button"
-            onClick={onMarkAllRead}
-            className="text-xs font-semibold text-light-primary-container dark:text-dark-primary hover:underline px-2 py-1"
-          >
-            Tout marquer lu
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {notifications.length > 0 && (
+            <button
+              type="button"
+              onClick={onMarkAllRead}
+              className="text-xs font-semibold text-light-primary-container dark:text-dark-primary hover:underline px-2 py-1"
+            >
+              Tout marquer lu
+            </button>
+          )}
+          {onOpenSoundSettings && (
+            <button
+              type="button"
+              aria-label="Paramètres des sons"
+              onClick={onOpenSoundSettings}
+              className="w-9 h-9 rounded-full bg-light-surface-container-low dark:bg-dark-surface-container flex items-center justify-center text-light-on-surface dark:text-dark-on-surface hover:opacity-80"
+            >
+              <MaterialIcon name="tune" className="text-[19px]" />
+            </button>
+          )}
+        </div>
       </header>
 
       <main className="px-4 lg:px-6 py-4 flex flex-col gap-2.5">

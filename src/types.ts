@@ -25,6 +25,7 @@ export type ScreenId =
   | 'emergency-directory'
   | 'dispatch-chat'
   | 'notifications'
+  | 'notification-settings'
   | 'profile'
   | 'settings';
 

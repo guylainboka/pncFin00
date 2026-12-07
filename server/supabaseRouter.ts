@@ -888,16 +888,28 @@ export function createSupabaseRouter(hooks: SupabaseRouterHooks) {
     const client = req.sbClient!;
     const profile = await ensureCitizenProfile(client, caller);
     const { type, location, description, attachments } = req.body ?? {};
+    const cleanAttachments = Array.isArray(attachments)
+      ? attachments.slice(0, 6).map((a) => {
+          const raw = String(a).trim();
+          return raw.startsWith('vocal::') ? raw.slice(0, 1_400_000) : raw.slice(0, 180);
+        })
+      : [];
+    const hasVocal = cleanAttachments.some((a) => a.startsWith('vocal::'));
+    const rawDescription =
+      typeof description === 'string' && description.trim()
+        ? description.trim()
+        : hasVocal
+        ? 'Message vocal enregistré par le citoyen'
+        : '';
 
     if (
       typeof type !== 'string' ||
       !type.trim() ||
       typeof location !== 'string' ||
       !location.trim() ||
-      typeof description !== 'string' ||
-      !description.trim()
+      !rawDescription
     ) {
-      res.status(400).json({ error: 'Type, lieu et description requis.' });
+      res.status(400).json({ error: 'Type, lieu et description ou message vocal requis.' });
       return;
     }
 
@@ -906,13 +918,10 @@ export function createSupabaseRouter(hooks: SupabaseRouterHooks) {
     const shortSeq = String(Date.now()).slice(-6);
     const reference = `PL-${now.getFullYear()}-${shortSeq}`;
     const id = `pl-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
-    const cleanAttachments = Array.isArray(attachments)
-      ? attachments.slice(0, 6).map((a) => String(a).trim().slice(0, 120))
-      : [];
 
     const cleanType = type.trim().slice(0, 80);
     const cleanLocation = location.trim().slice(0, 140);
-    const cleanDescription = description.trim().slice(0, 1500);
+    const cleanDescription = rawDescription.slice(0, 1500);
     const dateStr = now.toLocaleDateString('fr-FR');
 
     const { data, error } = await client

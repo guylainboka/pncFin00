@@ -22,6 +22,7 @@ import {
   OfflineModeScreen,
   SettingsScreen,
 } from './components/ProfileAndCardScreens';
+import { NotificationSettingsScreen } from './components/NotificationSettingsScreen';
 import { QuickGuideModal } from './components/QuickGuideModal';
 import {
   DispatchChatScreen,
@@ -34,6 +35,11 @@ import { SilentAlertScreen } from './components/SilentAlertScreen';
 import { EMPTY_USER } from './data/mockData';
 import { getSupabaseClientSync, initSupabaseClient } from './lib/supabase';
 import { pncApi } from './services/api';
+import {
+  InAppPushToast,
+  dispatchPersonalizedPushNotification,
+  subscribeInAppPushToasts,
+} from './services/notificationAudio';
 import {
   AppNotification,
   ChatMessage,
@@ -56,6 +62,7 @@ const PROTECTED_SCREENS: ScreenId[] = [
   'complaints-history',
   'dispatch-chat',
   'notifications',
+  'notification-settings',
   'profile',
   'settings',
   'complete-profile',
@@ -135,9 +142,27 @@ export default function App() {
 
   const wsRef = useRef<WebSocket | null>(null);
   const authTokenRef = useRef<string | null>(authToken);
+  const knownNotifIdsRef = useRef<Set<string>>(new Set());
+  const initialNotifLoadedRef = useRef(false);
 
   const [supabaseReady, setSupabaseReady] = useState(false);
   const [quickGuideOpen, setQuickGuideOpen] = useState(false);
+  const [pushToast, setPushToast] = useState<InAppPushToast | null>(null);
+
+  useEffect(() => {
+    let timer: number | undefined;
+    const unsub = subscribeInAppPushToasts((toast) => {
+      setPushToast(toast);
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        setPushToast((curr) => (curr?.id === toast.id ? null : curr));
+      }, 4500);
+    });
+    return () => {
+      if (timer) window.clearTimeout(timer);
+      unsub();
+    };
+  }, []);
 
   const openQuickGuide = () => setQuickGuideOpen(true);
   const closeQuickGuide = () => {
@@ -245,6 +270,22 @@ export default function App() {
         }
         setComplaints(me.complaints);
         setNotifications(me.notifications);
+        if (!initialNotifLoadedRef.current) {
+          knownNotifIdsRef.current = new Set(me.notifications.map((n) => n.id));
+          initialNotifLoadedRef.current = true;
+        } else {
+          const freshUnread = me.notifications.find(
+            (n) => !n.read && !knownNotifIdsRef.current.has(n.id)
+          );
+          me.notifications.forEach((n) => knownNotifIdsRef.current.add(n.id));
+          if (freshUnread) {
+            dispatchPersonalizedPushNotification({
+              title: freshUnread.title,
+              body: freshUnread.body,
+              targetScreen: freshUnread.targetScreen,
+            });
+          }
+        }
         setChatMessages(me.chatMessages);
         setReportDraft((prev) => ({
           ...prev,
@@ -307,6 +348,8 @@ export default function App() {
       setNotifications([]);
       setChatMessages([]);
       setSelectedReportId('');
+      knownNotifIdsRef.current = new Set();
+      initialNotifLoadedRef.current = false;
       return;
     }
 
@@ -352,6 +395,11 @@ export default function App() {
             setOfficialAlerts((prev) =>
               prev.some((a) => a.id === al.id) ? prev : [al, ...prev]
             );
+            dispatchPersonalizedPushNotification({
+              title: al.title,
+              body: al.summary,
+              targetScreen: 'official-alerts',
+            });
           } else if (parsed.event === 'alert:deleted') {
             const { id } = parsed.payload as { id: string };
             setOfficialAlerts((prev) => prev.filter((a) => a.id !== id));
@@ -377,7 +425,16 @@ export default function App() {
             );
           } else if (parsed.event === 'notification:created') {
             const n = parsed.payload as AppNotification;
+            const isNew = !knownNotifIdsRef.current.has(n.id);
+            knownNotifIdsRef.current.add(n.id);
             setNotifications((prev) => (prev.some((x) => x.id === n.id) ? prev : [n, ...prev]));
+            if (isNew && !n.title.toLowerCase().includes('silencieuse')) {
+              dispatchPersonalizedPushNotification({
+                title: n.title,
+                body: n.body,
+                targetScreen: n.targetScreen,
+              });
+            }
           }
         } catch {
           // Ignore malformed frame
@@ -636,6 +693,7 @@ export default function App() {
     'digital-vault',
     'offline-mode',
     'notifications',
+    'notification-settings',
   ];
 
   return (
@@ -798,8 +856,13 @@ export default function App() {
               navigate(n.targetScreen);
             }
           }}
+          onOpenSoundSettings={() => navigate('notification-settings')}
           onBack={() => navigate('dashboard')}
         />
+      )}
+
+      {screen === 'notification-settings' && (
+        <NotificationSettingsScreen onBack={() => navigate('settings')} />
       )}
 
       {screen === 'complete-profile' && (
@@ -865,6 +928,36 @@ export default function App() {
         />
       )}
     </AppShell>
+
+      {pushToast && (
+        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] max-w-md bg-brand-navy text-on-brand-navy rounded-xl shadow-xl border border-white/15 px-4 py-3 flex items-start gap-3">
+          <span className="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center shrink-0 mt-0.5">
+            <span className="material-symbols-outlined text-[18px]">notifications_active</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              const target = pushToast.targetScreen as ScreenId | undefined;
+              setPushToast(null);
+              if (target) navigate(target);
+            }}
+            className="flex-1 min-w-0 text-left"
+          >
+            <p className="font-headline text-xs font-bold truncate">{pushToast.title}</p>
+            <p className="text-[11px] text-light-inverse-primary line-clamp-2 mt-0.5">
+              {pushToast.body}
+            </p>
+          </button>
+          <button
+            type="button"
+            aria-label="Fermer"
+            onClick={() => setPushToast(null)}
+            className="text-light-inverse-primary hover:text-white shrink-0"
+          >
+            <span className="material-symbols-outlined text-[18px]">close</span>
+          </button>
+        </div>
+      )}
 
       <QuickGuideModal open={quickGuideOpen} onClose={closeQuickGuide} />
     </>

@@ -1804,15 +1804,28 @@ async function startServer() {
   app.post('/api/complaints', requireCitizenAuth, (req: AuthenticatedRequest, res) => {
     const caller = req.authUser!;
     const { type, location, description, attachments } = req.body ?? {};
+    const cleanAttachments = Array.isArray(attachments)
+      ? attachments.slice(0, 6).map((a) => {
+          const raw = String(a).trim();
+          return raw.startsWith('vocal::') ? raw.slice(0, 1_400_000) : raw.slice(0, 180);
+        })
+      : [];
+    const hasVocal = cleanAttachments.some((a) => a.startsWith('vocal::'));
+    const cleanDescription =
+      typeof description === 'string' && description.trim()
+        ? description.trim()
+        : hasVocal
+        ? 'Message vocal enregistré par le citoyen'
+        : '';
+
     if (
       typeof type !== 'string' ||
       !type.trim() ||
       typeof location !== 'string' ||
       !location.trim() ||
-      typeof description !== 'string' ||
-      !description.trim()
+      !cleanDescription
     ) {
-      res.status(400).json({ error: 'Type, lieu et description requis.' });
+      res.status(400).json({ error: 'Type, lieu et description ou message vocal requis.' });
       return;
     }
 
@@ -1822,9 +1835,6 @@ async function startServer() {
     const seq = String((countRow?.total || 0) + 1).padStart(6, '0');
     const reference = `PL-${now.getFullYear()}-${seq}`;
     const id = `pl-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
-    const cleanAttachments = Array.isArray(attachments)
-      ? attachments.slice(0, 6).map((a) => String(a).trim().slice(0, 120))
-      : [];
 
     sqlite
       .prepare(
@@ -1838,7 +1848,7 @@ async function startServer() {
         reference,
         type.trim().slice(0, 80),
         location.trim().slice(0, 140),
-        description.trim().slice(0, 1500),
+        cleanDescription.slice(0, 1500),
         now.toLocaleDateString('fr-FR'),
         createdAt,
         JSON.stringify(cleanAttachments),
